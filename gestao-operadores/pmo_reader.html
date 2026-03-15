@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Leitor PMO</title>
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
+    <style>
+        body {
+            font-family: monospace;
+            background: #111;
+            color: #eee;
+            padding: 20px;
+        }
+
+        pre {
+            background: #222;
+            padding: 10px;
+            border-radius: 6px;
+            overflow-x: auto;
+            font-size: 12px;
+            white-space: pre-wrap;
+        }
+
+        h2 {
+            color: #F0A500;
+        }
+
+        .sheet {
+            margin-bottom: 30px;
+        }
+    </style>
+</head>
+
+<body>
+    <h1 style="color:#F0A500">PMO Reader</h1>
+    <div id="output">Carregando arquivo...</div>
+
+    <script>
+        const filePath = 'C:\\Users\\elane\\Downloads\\Cópia de PMO 22 01 2026.xlsx';
+
+        // Read via fetch with file:// protocol
+        async function readFile() {
+            const out = document.getElementById('output');
+            try {
+                // Try to get as ArrayBuffer
+                const resp = await fetch('pmo_data.json');
+                if (resp.ok) {
+                    const data = await resp.json();
+                    out.innerHTML = '<pre>' + JSON.stringify(data, null, 2) + '</pre>';
+                    return;
+                }
+            } catch (e) { }
+
+            // Fallback: file input
+            out.innerHTML = `
+    <p style="color:#94A3B8">Selecione a planilha PMO para leitura:</p>
+    <input type="file" id="fileInput" accept=".xlsx,.xls" style="color:#eee;padding:10px">
+  `;
+            document.getElementById('fileInput').addEventListener('change', (e) => {
+                const file = e.target.files[0];
+                const reader = new FileReader();
+                reader.onload = (ev) => {
+                    const wb = XLSX.read(new Uint8Array(ev.target.result), { type: 'array' });
+                    let html = '';
+                    const result = {};
+
+                    wb.SheetNames.forEach(sheetName => {
+                        const ws = wb.Sheets[sheetName];
+                        const json = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+                        result[sheetName] = json.slice(0, 50); // First 50 rows
+
+                        html += `<div class="sheet"><h2>📋 Aba: ${sheetName}</h2>`;
+                        html += `<p style="color:#94A3B8">Linhas: ${json.length} | Colunas: ${json[0]?.length || 0}</p>`;
+
+                        // Show first 30 rows
+                        const preview = json.slice(0, 30);
+                        html += '<pre>';
+                        preview.forEach((row, i) => {
+                            const filtered = row.filter((_, ci) => ci < 25); // max 25 cols
+                            html += `Row ${i + 1}: ${JSON.stringify(filtered)}\n`;
+                        });
+                        html += '</pre></div>';
+                    });
+
+                    // Also output as downloadable JSON
+                    const blob = new Blob([JSON.stringify(result, null, 2)], { type: 'application/json' });
+                    const url = URL.createObjectURL(blob);
+                    html = `<p><a href="${url}" download="pmo_data.json" style="color:#F0A500;font-size:16px">⬇️ Baixar JSON completo</a></p>` + html;
+
+                    document.getElementById('output').innerHTML = html;
+                };
+                reader.readAsArrayBuffer(file);
+            });
+        }
+
+        readFile();
+    </script>
+</body>
+
+</html>
